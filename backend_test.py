@@ -28,6 +28,8 @@ class WeChat_AI_Tester:
         
         self.tests_run += 1
         self.log(f"🔍 Testing {name}...")
+        self.log(f"   URL: {url}")
+        self.log(f"   Headers: {test_headers}")
         
         try:
             if method == 'GET':
