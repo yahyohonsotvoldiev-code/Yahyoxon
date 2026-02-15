@@ -1,0 +1,177 @@
+{
+  "project_name": "WeChat AI Negotiator",
+  "design_philosophy": {
+    "identity": "Cyber-Noir Precision",
+    "core_principles": [
+      "Fusion: Financial Terminal precision x Apple Glassmorphism",
+      "Emotion: Trust, Elite Efficiency, Mystery",
+      "Content: Directed storytelling, directed focus",
+      "Contrast: High contrast text, subtle surface contrast",
+      "Spacing: Luxurious (2x standard)",
+      "Grid: Bento-style asymmetry"
+    ],
+    "anti_patterns": [
+      "Purple/Teal generics",
+      "Center-aligned everything",
+      "Flat gray backgrounds without noise/texture",
+      "Default Bootstrap columns"
+    ]
+  },
+  "typography": {
+    "font_family": {
+      "headings": "Outfit, sans-serif",
+      "body": "Inter, sans-serif",
+      "code": "JetBrains Mono, monospace"
+    },
+    "installation_command": "npm install @fontsource/outfit @fontsource/inter @fontsource/jetbrains-mono",
+    "usage_rules": {
+      "headings": "font-outfit font-bold tracking-tight text-white",
+      "subheadings": "font-outfit font-medium tracking-wide text-gray-400 uppercase text-xs",
+      "body": "font-inter text-gray-300 leading-relaxed",
+      "caption": "font-inter text-gray-500 text-sm"
+    }
+  },
+  "colors": {
+    "theme": "dark",
+    "palette": {
+      "background": {
+        "base": "#030712",
+        "surface": "#111827",
+        "overlay": "rgba(17, 24, 39, 0.7)"
+      },
+      "text": {
+        "primary": "#F9FAFB",
+        "secondary": "#9CA3AF",
+        "muted": "#6B7280",
+        "inverse": "#000000"
+      },
+      "accent": {
+        "primary": "#3B82F6",
+        "secondary": "#60A5FA",
+        "glow": "rgba(59, 130, 246, 0.5)"
+      },
+      "border": {
+        "default": "rgba(255, 255, 255, 0.1)",
+        "active": "rgba(59, 130, 246, 0.3)"
+      },
+      "status": {
+        "success": "#10B981",
+        "warning": "#F59E0B",
+        "error": "#EF4444"
+      }
+    },
+    "glassmorphism": {
+      "heavy": "bg-gray-900/60 backdrop-blur-xl border border-white/10 shadow-2xl",
+      "light": "bg-white/5 backdrop-blur-md border border-white/5 shadow-lg",
+      "input": "bg-gray-800/50 backdrop-blur-sm border border-white/10 focus:border-blue-500/50 focus:ring-1 focus:ring-blue-500/50"
+    }
+  },
+  "layout_strategies": {
+    "spacing_scale": {
+      "section_gap": "py-24 md:py-32",
+      "component_gap": "gap-8 md:gap-12",
+      "internal_padding": "p-6 md:p-8"
+    },
+    "grids": {
+      "bento_marketing": "grid grid-cols-1 md:grid-cols-3 gap-6",
+      "dashboard_main": "grid grid-cols-12 gap-6 h-screen overflow-hidden",
+      "chat_layout": "flex flex-col h-full bg-gray-950/50 backdrop-blur-sm rounded-2xl border border-white/5 overflow-hidden"
+    },
+    "containers": {
+      "max_width": "max-w-7xl mx-auto px-6 md:px-8",
+      "hero_height": "min-h-[90vh] flex flex-col justify-center"
+    }
+  },
+  "components": {
+    "buttons": {
+      "primary": "bg-blue-600 hover:bg-blue-500 text-white font-medium px-8 py-3 rounded-full transition-all duration-300 shadow-[0_0_20px_rgba(59,130,246,0.3)] hover:shadow-[0_0_30px_rgba(59,130,246,0.5)]",
+      "secondary": "bg-white/10 hover:bg-white/20 text-white font-medium px-8 py-3 rounded-full backdrop-blur-sm transition-all duration-300 border border-white/10",
+      "ghost": "text-gray-400 hover:text-white transition-colors duration-200"
+    },
+    "cards": {
+      "marketing": "group relative bg-gray-900/40 border border-white/10 p-8 rounded-2xl hover:bg-gray-800/40 transition-all duration-300 hover:border-blue-500/30 overflow-hidden",
+      "feature": "bg-black/40 border border-white/5 p-6 rounded-xl hover:-translate-y-1 transition-transform duration-300",
+      "dashboard_widget": "bg-gray-900/60 border border-white/5 p-5 rounded-xl backdrop-blur-md"
+    },
+    "inputs": {
+      "chat": "w-full bg-gray-800/50 border-0 focus:ring-0 text-white placeholder-gray-500 p-4 rounded-xl resize-none",
+      "form": "bg-gray-900/50 border border-white/10 rounded-lg px-4 py-3 text-white focus:border-blue-500/50 focus:ring-1 focus:ring-blue-500/50 transition-all"
+    },
+    "chat_bubbles": {
+      "user": "bg-blue-600 text-white rounded-2xl rounded-br-none p-4 max-w-[80%]",
+      "ai": "bg-gray-800 text-gray-100 rounded-2xl rounded-bl-none p-4 max-w-[80%] border border-white/5"
+    }
+  },
+  "motion": {
+    "library": "framer-motion",
+    "animations": {
+      "fade_up": {
+        "initial": { "opacity": 0, "y": 20 },
+        "animate": { "opacity": 1, "y": 0 },
+        "transition": { "duration": 0.5, "ease": "easeOut" }
+      },
+      "stagger_children": {
+        "viewport": { "once": true },
+        "initial": "hidden",
+        "whileInView": "visible",
+        "variants": {
+          "visible": { "transition": { "staggerChildren": 0.1 } }
+        }
+      },
+      "hover_scale": {
+        "whileHover": { "scale": 1.02 },
+        "transition": { "duration": 0.2 }
+      }
+    }
+  },
+  "visual_enhancers": {
+    "gradients": {
+      "hero_glow": "bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-blue-900/20 via-gray-900/0 to-gray-900/0",
+      "border_beam": "absolute inset-0 rounded-xl bg-gradient-to-r from-transparent via-blue-500/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500"
+    },
+    "textures": {
+      "noise": "bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-20 mix-blend-overlay fixed inset-0 pointer-events-none z-50"
+    }
+  },
+  "assets": {
+    "images": {
+      "hero_bg": {
+        "url": "https://images.unsplash.com/photo-1764258560300-2346b28b4e7c?crop=entropy&cs=srgb&fm=jpg&q=85",
+        "alt": "Abstract digital connection lines background",
+        "usage": "Hero section background with heavy overlay"
+      },
+      "how_it_works_input": {
+        "url": "https://images.unsplash.com/photo-1622476512221-5fe08e42f898?crop=entropy&cs=srgb&fm=jpg&q=85",
+        "alt": "Man using smartphone dark mode",
+        "usage": "Visual for 'Input' step"
+      },
+      "how_it_works_ai": {
+        "url": "https://images.unsplash.com/photo-1618849821300-5f216d5e4937?crop=entropy&cs=srgb&fm=jpg&q=85",
+        "alt": "AI Processing Abstract Visualization",
+        "usage": "Visual for 'AI Processing' step"
+      },
+      "testimonial_avatar": {
+        "url": "https://images.unsplash.com/photo-1767175620484-1ed37931a0d1?crop=entropy&cs=srgb&fm=jpg&q=85",
+        "alt": "Professional business man portrait",
+        "usage": "Testimonial or User Avatar demo"
+      }
+    },
+    "icons": {
+      "library": "lucide-react",
+      "preferred": ["MessageSquare", "Zap", "Globe", "Shield", "CheckCircle", "Send", "History", "Settings"]
+    }
+  },
+  "implementation_plan": {
+    "phase_1_setup": "Install fonts, setup tailwind colors, install framer-motion and lucide-react.",
+    "phase_2_components": "Build GlassCard, Button, ChatBubble, InputField reusable components.",
+    "phase_3_pages": "Implement Landing Page (Hero -> Problem -> How it Works -> CTA) then Dashboard Layout.",
+    "phase_4_polish": "Add noise texture overlay, smooth scrolling (lenis), and entrance animations."
+  },
+  "universal_guidelines": {
+    "react": "Use functional components with named exports.",
+    "styling": "Tailwind utility classes first. Use arbitrary values only for specific transparencies (e.g., bg-white/5).",
+    "accessibility": "Ensure text contrast > 4.5:1. Use aria-labels for icon-only buttons.",
+    "state_management": "Use React Context for Theme and Auth state.",
+    "testing": "Add data-testid to all interactive elements."
+  }
+}
