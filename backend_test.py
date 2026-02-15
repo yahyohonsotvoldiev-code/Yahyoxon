@@ -4,10 +4,10 @@ import json
 from datetime import datetime
 
 class WeChat_AI_Tester:
-    def __init__(self, base_url="https://message-craft-12.preview.emergentagent.com"):
+    def __init__(self, base_url="https://message-craft-12.preview.emergentagent.com", session_token=None):
         self.base_url = base_url
         self.api_base = f"{base_url}/api"
-        self.session_token = None
+        self.session_token = session_token
         self.user_data = None
         self.tests_run = 0
         self.tests_passed = 0
