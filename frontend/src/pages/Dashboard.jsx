@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useRef } from "react";
-import { motion, AnimatePresence } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import { 
   MessageSquare, Plus, History, Settings, Send, LogOut, 
@@ -120,7 +119,6 @@ const Dashboard = () => {
         setGeneratedMessage(data);
         setActiveConversation({ conversation_id: data.conversation_id });
         
-        // Add to messages display
         const newUserMsg = {
           message_id: `user_${Date.now()}`,
           role: 'user',
@@ -231,151 +229,144 @@ const Dashboard = () => {
       </button>
 
       {/* Sidebar */}
-      <AnimatePresence>
-        {(sidebarOpen || window.innerWidth >= 768) && (
-          <motion.aside
-            initial={{ x: -280 }}
-            animate={{ x: 0 }}
-            exit={{ x: -280 }}
-            className={`w-[280px] h-full glass-heavy border-r border-white/5 flex flex-col fixed md:relative z-30 ${
-              sidebarOpen ? 'block' : 'hidden md:flex'
-            }`}
+      <aside
+        className={`w-[280px] h-full glass-heavy border-r border-white/5 flex flex-col fixed md:relative z-30 transition-transform duration-300 ${
+          sidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
+        }`}
+      >
+        {/* Logo */}
+        <div className="p-5 border-b border-white/5">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center">
+              <MessageSquare className="w-5 h-5 text-white" />
+            </div>
+            <span className="font-outfit font-bold text-lg text-white">MessageCraft</span>
+          </div>
+        </div>
+
+        {/* Navigation */}
+        <div className="p-4 space-y-2">
+          <Button
+            onClick={createNewConversation}
+            className="w-full justify-start gap-3 bg-blue-600 hover:bg-blue-500 text-white rounded-xl h-11"
+            data-testid="new-conversation-btn"
           >
-            {/* Logo */}
-            <div className="p-5 border-b border-white/5">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center">
-                  <MessageSquare className="w-5 h-5 text-white" />
-                </div>
-                <span className="font-outfit font-bold text-lg text-white">MessageCraft</span>
-              </div>
-            </div>
+            <Plus className="w-4 h-4" />
+            New Conversation
+          </Button>
+          
+          <div className="flex gap-1 p-1 bg-white/5 rounded-lg">
+            <button
+              onClick={() => setActiveTab("chat")}
+              className={`flex-1 py-2 px-3 rounded-md text-sm font-medium transition-all ${
+                activeTab === "chat" 
+                  ? "bg-white/10 text-white" 
+                  : "text-gray-400 hover:text-white"
+              }`}
+              data-testid="tab-chat"
+            >
+              <History className="w-4 h-4 inline mr-2" />
+              History
+            </button>
+            <button
+              onClick={() => setActiveTab("settings")}
+              className={`flex-1 py-2 px-3 rounded-md text-sm font-medium transition-all ${
+                activeTab === "settings" 
+                  ? "bg-white/10 text-white" 
+                  : "text-gray-400 hover:text-white"
+              }`}
+              data-testid="tab-settings"
+            >
+              <Settings className="w-4 h-4 inline mr-2" />
+              Settings
+            </button>
+          </div>
+        </div>
 
-            {/* Navigation */}
-            <div className="p-4 space-y-2">
-              <Button
-                onClick={createNewConversation}
-                className="w-full justify-start gap-3 bg-blue-600 hover:bg-blue-500 text-white rounded-xl h-11"
-                data-testid="new-conversation-btn"
-              >
-                <Plus className="w-4 h-4" />
-                New Conversation
-              </Button>
-              
-              <div className="flex gap-1 p-1 bg-white/5 rounded-lg">
-                <button
-                  onClick={() => setActiveTab("chat")}
-                  className={`flex-1 py-2 px-3 rounded-md text-sm font-medium transition-all ${
-                    activeTab === "chat" 
-                      ? "bg-white/10 text-white" 
-                      : "text-gray-400 hover:text-white"
-                  }`}
-                  data-testid="tab-chat"
-                >
-                  <History className="w-4 h-4 inline mr-2" />
-                  History
-                </button>
-                <button
-                  onClick={() => setActiveTab("settings")}
-                  className={`flex-1 py-2 px-3 rounded-md text-sm font-medium transition-all ${
-                    activeTab === "settings" 
-                      ? "bg-white/10 text-white" 
-                      : "text-gray-400 hover:text-white"
-                  }`}
-                  data-testid="tab-settings"
-                >
-                  <Settings className="w-4 h-4 inline mr-2" />
-                  Settings
-                </button>
-              </div>
-            </div>
-
-            {/* Content */}
-            <ScrollArea className="flex-1 px-4">
-              {activeTab === "chat" ? (
-                <div className="space-y-2 pb-4">
-                  {conversations.length === 0 ? (
-                    <p className="text-gray-500 text-sm text-center py-8">No conversations yet</p>
-                  ) : (
-                    conversations.map((conv) => (
-                      <div
-                        key={conv.conversation_id}
-                        className={`group flex items-center gap-3 p-3 rounded-xl cursor-pointer transition-all ${
-                          activeConversation?.conversation_id === conv.conversation_id
-                            ? "bg-blue-500/20 border border-blue-500/30"
-                            : "hover:bg-white/5"
-                        }`}
-                        onClick={() => loadConversation(conv.conversation_id)}
-                        data-testid={`conversation-${conv.conversation_id}`}
-                      >
-                        <div className="w-9 h-9 rounded-lg bg-gray-800 flex items-center justify-center flex-shrink-0">
-                          <User className="w-4 h-4 text-gray-400" />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-white text-sm font-medium truncate">
-                            {conv.target_username || conv.title}
-                          </p>
-                          <p className="text-gray-500 text-xs truncate">
-                            {new Date(conv.updated_at).toLocaleDateString()}
-                          </p>
-                        </div>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            deleteConversation(conv.conversation_id);
-                          }}
-                          className="opacity-0 group-hover:opacity-100 p-1.5 hover:bg-red-500/20 rounded-lg transition-all"
-                          data-testid={`delete-conv-${conv.conversation_id}`}
-                        >
-                          <Trash2 className="w-4 h-4 text-red-400" />
-                        </button>
-                      </div>
-                    ))
-                  )}
-                </div>
+        {/* Content */}
+        <ScrollArea className="flex-1 px-4">
+          {activeTab === "chat" ? (
+            <div className="space-y-2 pb-4">
+              {conversations.length === 0 ? (
+                <p className="text-gray-500 text-sm text-center py-8">No conversations yet</p>
               ) : (
-                <div className="py-4 space-y-4">
-                  <div className="glass-light rounded-xl p-4">
-                    <h3 className="text-white font-medium mb-2">Account</h3>
-                    <div className="flex items-center gap-3">
-                      {user?.picture ? (
-                        <img src={user.picture} alt="" className="w-10 h-10 rounded-full" />
-                      ) : (
-                        <div className="w-10 h-10 rounded-full bg-blue-600 flex items-center justify-center">
-                          <span className="text-white font-medium">
-                            {user?.name?.charAt(0) || 'U'}
-                          </span>
-                        </div>
-                      )}
-                      <div>
-                        <p className="text-white text-sm font-medium">{user?.name}</p>
-                        <p className="text-gray-500 text-xs">{user?.email}</p>
-                      </div>
+                conversations.map((conv) => (
+                  <div
+                    key={conv.conversation_id}
+                    className={`group flex items-center gap-3 p-3 rounded-xl cursor-pointer transition-all ${
+                      activeConversation?.conversation_id === conv.conversation_id
+                        ? "bg-blue-500/20 border border-blue-500/30"
+                        : "hover:bg-white/5"
+                    }`}
+                    onClick={() => loadConversation(conv.conversation_id)}
+                    data-testid={`conversation-${conv.conversation_id}`}
+                  >
+                    <div className="w-9 h-9 rounded-lg bg-gray-800 flex items-center justify-center flex-shrink-0">
+                      <User className="w-4 h-4 text-gray-400" />
                     </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-white text-sm font-medium truncate">
+                        {conv.target_username || conv.title}
+                      </p>
+                      <p className="text-gray-500 text-xs truncate">
+                        {new Date(conv.updated_at).toLocaleDateString()}
+                      </p>
+                    </div>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        deleteConversation(conv.conversation_id);
+                      }}
+                      className="opacity-0 group-hover:opacity-100 p-1.5 hover:bg-red-500/20 rounded-lg transition-all"
+                      data-testid={`delete-conv-${conv.conversation_id}`}
+                    >
+                      <Trash2 className="w-4 h-4 text-red-400" />
+                    </button>
                   </div>
-                  <div className="glass-light rounded-xl p-4">
-                    <h3 className="text-white font-medium mb-2">Provider</h3>
-                    <p className="text-gray-400 text-sm capitalize">{user?.auth_provider || 'Google'}</p>
+                ))
+              )}
+            </div>
+          ) : (
+            <div className="py-4 space-y-4">
+              <div className="glass-light rounded-xl p-4">
+                <h3 className="text-white font-medium mb-2">Account</h3>
+                <div className="flex items-center gap-3">
+                  {user?.picture ? (
+                    <img src={user.picture} alt="" className="w-10 h-10 rounded-full" />
+                  ) : (
+                    <div className="w-10 h-10 rounded-full bg-blue-600 flex items-center justify-center">
+                      <span className="text-white font-medium">
+                        {user?.name?.charAt(0) || 'U'}
+                      </span>
+                    </div>
+                  )}
+                  <div>
+                    <p className="text-white text-sm font-medium">{user?.name}</p>
+                    <p className="text-gray-500 text-xs">{user?.email}</p>
                   </div>
                 </div>
-              )}
-            </ScrollArea>
-
-            {/* User & Logout */}
-            <div className="p-4 border-t border-white/5">
-              <Button
-                onClick={handleLogout}
-                variant="ghost"
-                className="w-full justify-start gap-3 text-gray-400 hover:text-white hover:bg-white/5"
-                data-testid="logout-btn"
-              >
-                <LogOut className="w-4 h-4" />
-                Sign Out
-              </Button>
+              </div>
+              <div className="glass-light rounded-xl p-4">
+                <h3 className="text-white font-medium mb-2">Provider</h3>
+                <p className="text-gray-400 text-sm capitalize">{user?.auth_provider || 'Google'}</p>
+              </div>
             </div>
-          </motion.aside>
-        )}
-      </AnimatePresence>
+          )}
+        </ScrollArea>
+
+        {/* User & Logout */}
+        <div className="p-4 border-t border-white/5">
+          <Button
+            onClick={handleLogout}
+            variant="ghost"
+            className="w-full justify-start gap-3 text-gray-400 hover:text-white hover:bg-white/5"
+            data-testid="logout-btn"
+          >
+            <LogOut className="w-4 h-4" />
+            Sign Out
+          </Button>
+        </div>
+      </aside>
 
       {/* Main Content */}
       <main className="flex-1 flex flex-col h-full overflow-hidden">
@@ -399,11 +390,7 @@ const Dashboard = () => {
           <ScrollArea className="flex-1 p-4 md:p-6">
             <div className="max-w-3xl mx-auto space-y-6">
               {messages.length === 0 ? (
-                <motion.div
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="text-center py-16"
-                >
+                <div className="text-center py-16 animate-fade-in">
                   <div className="w-16 h-16 rounded-2xl bg-blue-500/20 flex items-center justify-center mx-auto mb-6">
                     <MessageSquare className="w-8 h-8 text-blue-400" />
                   </div>
@@ -414,15 +401,13 @@ const Dashboard = () => {
                     Enter the WeChat username of your contact and describe what you want to communicate. 
                     AI will generate both natural and professional message options.
                   </p>
-                </motion.div>
+                </div>
               ) : (
                 messages.map((msg, index) => (
-                  <motion.div
+                  <div
                     key={msg.message_id}
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: index * 0.05 }}
-                    className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
+                    className={`flex animate-slide-up ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
+                    style={{ animationDelay: `${index * 50}ms` }}
                   >
                     {msg.role === 'user' ? (
                       <div className="bg-blue-600 text-white rounded-2xl rounded-br-sm p-4 max-w-[85%]">
@@ -497,7 +482,7 @@ const Dashboard = () => {
                         </div>
                       </div>
                     )}
-                  </motion.div>
+                  </div>
                 ))
               )}
               <div ref={messagesEndRef} />
@@ -518,7 +503,7 @@ const Dashboard = () => {
                     value={targetUsername}
                     onChange={(e) => setTargetUsername(e.target.value)}
                     placeholder="Enter recipient's WeChat ID"
-                    className="w-full bg-gray-800/50 border border-white/10 rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:border-blue-500/50 focus:ring-1 focus:ring-blue-500/50 transition-all text-sm"
+                    className="w-full bg-gray-800/50 border border-white/10 rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:border-blue-500/50 focus:ring-1 focus:ring-blue-500/50 transition-all text-sm outline-none"
                     data-testid="target-username-input"
                   />
                 </div>
@@ -560,79 +545,71 @@ const Dashboard = () => {
       </main>
 
       {/* Send Preview Modal */}
-      <AnimatePresence>
-        {showPreview && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-            onClick={() => setShowPreview(false)}
+      {showPreview && (
+        <div
+          className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+          onClick={() => setShowPreview(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg glass-heavy rounded-2xl p-6 animate-fade-in"
+            data-testid="send-preview-modal"
           >
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-lg glass-heavy rounded-2xl p-6"
-              data-testid="send-preview-modal"
-            >
-              <div className="flex items-center justify-between mb-6">
-                <h2 className="font-outfit font-semibold text-xl text-white">Send to WeChat</h2>
-                <button
+            <div className="flex items-center justify-between mb-6">
+              <h2 className="font-outfit font-semibold text-xl text-white">Send to WeChat</h2>
+              <button
+                onClick={() => setShowPreview(false)}
+                className="p-2 hover:bg-white/10 rounded-lg transition-colors"
+                data-testid="close-preview-btn"
+              >
+                <X className="w-5 h-5 text-gray-400" />
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              <div className="glass-light rounded-xl p-4">
+                <p className="text-gray-400 text-xs uppercase tracking-wider mb-2">Recipient</p>
+                <p className="text-white font-medium">{targetUsername}</p>
+              </div>
+
+              <div className="glass-light rounded-xl p-4">
+                <p className="text-gray-400 text-xs uppercase tracking-wider mb-2">
+                  Message ({selectedVersion} version)
+                </p>
+                <p className="text-gray-200 text-sm leading-relaxed">{getSelectedContent()}</p>
+              </div>
+
+              <div className="flex gap-3 pt-2">
+                <Button
                   onClick={() => setShowPreview(false)}
-                  className="p-2 hover:bg-white/10 rounded-lg transition-colors"
-                  data-testid="close-preview-btn"
+                  variant="outline"
+                  className="flex-1 bg-white/5 border-white/10 text-white hover:bg-white/10"
+                  data-testid="cancel-send-btn"
                 >
-                  <X className="w-5 h-5 text-gray-400" />
-                </button>
+                  Cancel
+                </Button>
+                <Button
+                  onClick={sendToWeChat}
+                  disabled={sendingToWeChat}
+                  className="flex-1 bg-[#07C160] hover:bg-[#06AD56] text-white"
+                  data-testid="confirm-send-btn"
+                >
+                  {sendingToWeChat ? (
+                    <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                  ) : (
+                    <Send className="w-4 h-4 mr-2" />
+                  )}
+                  Send to WeChat
+                </Button>
               </div>
+            </div>
 
-              <div className="space-y-4">
-                <div className="glass-light rounded-xl p-4">
-                  <p className="text-gray-400 text-xs uppercase tracking-wider mb-2">Recipient</p>
-                  <p className="text-white font-medium">{targetUsername}</p>
-                </div>
-
-                <div className="glass-light rounded-xl p-4">
-                  <p className="text-gray-400 text-xs uppercase tracking-wider mb-2">
-                    Message ({selectedVersion} version)
-                  </p>
-                  <p className="text-gray-200 text-sm leading-relaxed">{getSelectedContent()}</p>
-                </div>
-
-                <div className="flex gap-3 pt-2">
-                  <Button
-                    onClick={() => setShowPreview(false)}
-                    variant="outline"
-                    className="flex-1 bg-white/5 border-white/10 text-white hover:bg-white/10"
-                    data-testid="cancel-send-btn"
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    onClick={sendToWeChat}
-                    disabled={sendingToWeChat}
-                    className="flex-1 bg-[#07C160] hover:bg-[#06AD56] text-white"
-                    data-testid="confirm-send-btn"
-                  >
-                    {sendingToWeChat ? (
-                      <Loader2 className="w-4 h-4 animate-spin mr-2" />
-                    ) : (
-                      <Send className="w-4 h-4 mr-2" />
-                    )}
-                    Send to WeChat
-                  </Button>
-                </div>
-              </div>
-
-              <p className="text-gray-500 text-xs text-center mt-4">
-                This is a simulated send. Real WeChat integration requires official API access.
-              </p>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            <p className="text-gray-500 text-xs text-center mt-4">
+              This is a simulated send. Real WeChat integration requires official API access.
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
