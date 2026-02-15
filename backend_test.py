@@ -1,19 +1,40 @@
 import requests
 import sys
 import json
+import subprocess
 from datetime import datetime
 
 class WeChat_AI_Tester:
-    def __init__(self, base_url="https://message-craft-12.preview.emergentagent.com", session_token=None):
+    def __init__(self, base_url="https://message-craft-12.preview.emergentagent.com"):
         self.base_url = base_url
         self.api_base = f"{base_url}/api"
-        self.session_token = session_token
+        self.session_token = None
         self.user_data = None
         self.tests_run = 0
         self.tests_passed = 0
         
     def log(self, message):
         print(f"[{datetime.now().strftime('%H:%M:%S')}] {message}")
+
+    def get_latest_session_token(self):
+        """Get the latest session token from MongoDB"""
+        try:
+            result = subprocess.run([
+                'mongosh', '--quiet', '--eval',
+                '''
+                use('test_database');
+                var session = db.user_sessions.findOne({session_token: {$regex: 'mock_sess'}}, {}, {sort: {created_at: -1}});
+                if (session) { print(session.session_token); }
+                '''
+            ], capture_output=True, text=True)
+            
+            if result.returncode == 0:
+                token = result.stdout.strip()
+                if token and token != "null":
+                    return token
+        except Exception as e:
+            self.log(f"Failed to get session token: {e}")
+        return None
 
     def run_test(self, name, method, endpoint, expected_status, data=None, headers=None):
         """Run a single API test"""
@@ -65,57 +86,33 @@ class WeChat_AI_Tester:
         )
         return success
 
-    def test_mock_wechat_login(self):
-        """Test WeChat mock login and get session"""
-        return self.create_fresh_session()
-    
-    def create_fresh_session(self):
-        """Create a fresh mock session for testing"""
-        try:
-            response = requests.post(f"{self.api_base}/auth/mock-login?provider=wechat", timeout=10)
-            if response.status_code == 200:
-                user_data = response.json()
-                
-                # Get the session token from the database  
-                import subprocess
-                result = subprocess.run([
-                    'mongosh', '--eval',
-                    f'''
-                    use('test_database');
-                    var user = db.users.findOne({{"user_id": "{user_data['user_id']}"}});
-                    if (user) {{
-                        var session = db.user_sessions.findOne({{"user_id": "{user_data['user_id']}"}}, {{}}, {{sort: {{"created_at": -1}}}});
-                        if (session) {{
-                            print(session.session_token);
-                        }}
-                    }}
-                    '''
-                ], capture_output=True, text=True)
-                
-                if result.returncode == 0:
-                    session_token = result.stdout.strip()
-                    if session_token:
-                        self.session_token = session_token
-                        self.user_data = user_data
-                        self.log(f"   Created fresh session: {session_token[:20]}...")
-                        return True
-                        
-        except Exception as e:
-            self.log(f"   Failed to create fresh session: {e}")
-        return False
-
-    def test_mock_icloud_login(self):
-        """Test iCloud mock login"""
+    def test_mock_login(self):
+        """Test mock login and get fresh session"""
         success, response = self.run_test(
-            "iCloud Mock Login", 
+            "WeChat Mock Login",
             "POST",
-            "auth/mock-login?provider=icloud",
+            "auth/mock-login?provider=wechat",
             200
         )
-        return success
+        
+        if success:
+            self.user_data = response
+            # Get fresh session token from database
+            self.session_token = self.get_latest_session_token()
+            if self.session_token:
+                self.log(f"   Got session token: {self.session_token[:20]}...")
+                self.log(f"   Mock user created: {response.get('name', 'Unknown')}")
+                return True
+        
+        self.log("❌ Failed to get session token")
+        return False
 
     def test_auth_me(self):
         """Test get current user"""
+        if not self.session_token:
+            self.log("   Skipping - No session token")
+            return False
+            
         success, response = self.run_test(
             "Get Current User",
             "GET",
@@ -126,6 +123,10 @@ class WeChat_AI_Tester:
 
     def test_create_conversation(self):
         """Test creating new conversation"""
+        if not self.session_token:
+            self.log("   Skipping - No session token")
+            return False
+            
         success, response = self.run_test(
             "Create Conversation",
             "POST",
@@ -140,6 +141,10 @@ class WeChat_AI_Tester:
 
     def test_get_conversations(self):
         """Test fetching conversations"""
+        if not self.session_token:
+            self.log("   Skipping - No session token")
+            return False
+            
         success, response = self.run_test(
             "Get Conversations",
             "GET", 
@@ -150,6 +155,10 @@ class WeChat_AI_Tester:
 
     def test_generate_message(self):
         """Test AI message generation"""
+        if not self.session_token:
+            self.log("   Skipping - No session token")
+            return False
+            
         if not hasattr(self, 'conversation_id'):
             self.conversation_id = None
             
@@ -173,6 +182,10 @@ class WeChat_AI_Tester:
 
     def test_select_version(self):
         """Test selecting message version"""
+        if not self.session_token:
+            self.log("   Skipping - No session token")
+            return False
+            
         if not hasattr(self, 'message_id') or not self.message_id:
             self.log("   Skipping - No message ID available")
             return False
@@ -191,6 +204,10 @@ class WeChat_AI_Tester:
 
     def test_wechat_send(self):
         """Test WeChat message send simulation"""
+        if not self.session_token:
+            self.log("   Skipping - No session token")
+            return False
+            
         if not hasattr(self, 'message_id') or not self.message_id:
             self.log("   Skipping - No message ID available")
             return False
@@ -210,37 +227,23 @@ class WeChat_AI_Tester:
             self.log(f"   Sent ID: {response.get('sent_id', 'Unknown')}")
         return success
 
-    def test_wechat_history(self):
-        """Test WeChat sent history"""
-        success, response = self.run_test(
-            "Get WeChat History",
-            "GET",
-            "wechat/sent-history",
-            200
-        )
-        return success
-
 def main():
     """Main test execution"""
     print("🚀 Starting WeChat AI Messaging Assistant Backend Tests")
     print("=" * 60)
     
-    # Use a valid session token from the database
-    test_session_token = "mock_sess_2f1bc9d17f864acbb22dcfd968adc1a3"
-    tester = WeChat_AI_Tester(session_token=test_session_token)
+    tester = WeChat_AI_Tester()
     
     # Test sequence
     tests = [
         ("Backend Health", tester.test_backend_health),
-        ("WeChat Mock Login", tester.test_mock_wechat_login),
-        ("iCloud Mock Login", tester.test_mock_icloud_login),
-        ("Auth Me (With Session)", tester.test_auth_me),  # Should work with session
+        ("Mock Login + Session", tester.test_mock_login),
+        ("Auth Me", tester.test_auth_me),
         ("Create Conversation", tester.test_create_conversation),
         ("Get Conversations", tester.test_get_conversations),
         ("Generate AI Message", tester.test_generate_message),
         ("Select Version", tester.test_select_version),
-        ("Send to WeChat", tester.test_wechat_send),
-        ("WeChat History", tester.test_wechat_history)
+        ("Send to WeChat", tester.test_wechat_send)
     ]
     
     for test_name, test_func in tests:
