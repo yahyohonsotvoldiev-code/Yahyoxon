@@ -205,7 +205,7 @@ def main():
     print("=" * 60)
     
     # Use a valid session token from the database
-    test_session_token = "mock_sess_33aa21d6b5a940f0bd4c97f9db6eee0f"
+    test_session_token = "mock_sess_2f1bc9d17f864acbb22dcfd968adc1a3"
     tester = WeChat_AI_Tester(session_token=test_session_token)
     
     # Test sequence
