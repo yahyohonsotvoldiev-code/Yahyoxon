@@ -65,21 +65,40 @@ class WeChat_AI_Tester:
         )
         return success
 
-    def test_mock_wechat_login(self):
-        """Test WeChat mock login"""
-        success, response = self.run_test(
-            "WeChat Mock Login",
-            "POST",
-            "auth/mock-login?provider=wechat",
-            200
-        )
-        
-        if success:
-            self.user_data = response
-            # Extract session from cookies (simulated)
-            self.session_token = f"mock_sess_{datetime.now().strftime('%Y%m%d%H%M%S')}"
-            self.log(f"   Mock user created: {response.get('name', 'Unknown')}")
-        return success
+    def create_fresh_session(self):
+        """Create a fresh mock session for testing"""
+        try:
+            response = requests.post(f"{self.api_base}/auth/mock-login?provider=wechat", timeout=10)
+            if response.status_code == 200:
+                user_data = response.json()
+                
+                # Get the session token from the database  
+                import subprocess
+                result = subprocess.run([
+                    'mongosh', '--eval',
+                    f'''
+                    use('test_database');
+                    var user = db.users.findOne({{"user_id": "{user_data['user_id']}"}});
+                    if (user) {{
+                        var session = db.user_sessions.findOne({{"user_id": "{user_data['user_id']}"}}, {{}}, {{sort: {{"created_at": -1}}}});
+                        if (session) {{
+                            print(session.session_token);
+                        }}
+                    }}
+                    '''
+                ], capture_output=True, text=True)
+                
+                if result.returncode == 0:
+                    session_token = result.stdout.strip()
+                    if session_token:
+                        self.session_token = session_token
+                        self.user_data = user_data
+                        self.log(f"   Created fresh session: {session_token[:20]}...")
+                        return True
+                        
+        except Exception as e:
+            self.log(f"   Failed to create fresh session: {e}")
+        return False
 
     def test_mock_icloud_login(self):
         """Test iCloud mock login"""
