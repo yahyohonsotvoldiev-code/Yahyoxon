@@ -202,14 +202,16 @@ def main():
     print("🚀 Starting WeChat AI Messaging Assistant Backend Tests")
     print("=" * 60)
     
-    tester = WeChat_AI_Tester()
+    # Use the test session token created via MongoDB
+    test_session_token = "test_session_1771164854172"
+    tester = WeChat_AI_Tester(session_token=test_session_token)
     
     # Test sequence
     tests = [
         ("Backend Health", tester.test_backend_health),
         ("WeChat Mock Login", tester.test_mock_wechat_login),
         ("iCloud Mock Login", tester.test_mock_icloud_login),
-        ("Auth Me (No Auth)", tester.test_auth_me),  # Expected to fail without auth
+        ("Auth Me (With Session)", tester.test_auth_me),  # Should work with session
         ("Create Conversation", tester.test_create_conversation),
         ("Get Conversations", tester.test_get_conversations),
         ("Generate AI Message", tester.test_generate_message),
