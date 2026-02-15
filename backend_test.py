@@ -65,9 +65,7 @@ class WeChat_AI_Tester:
         )
         return success
 
-    def test_mock_wechat_login(self):
-        """Test WeChat mock login and get session"""
-        return self.create_fresh_session()
+    def create_fresh_session(self):
         """Create a fresh mock session for testing"""
         try:
             response = requests.post(f"{self.api_base}/auth/mock-login?provider=wechat", timeout=10)
