@@ -1,23 +1,10 @@
 import React from "react";
-import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import { MessageSquare, Zap, Globe, Shield, CheckCircle, Send, ArrowRight, Play } from "lucide-react";
 import { Button } from "../components/ui/button";
 
 const LandingPage = () => {
   const navigate = useNavigate();
-
-  const fadeUp = {
-    initial: { opacity: 0, y: 20 },
-    animate: { opacity: 1, y: 0 },
-    transition: { duration: 0.6, ease: "easeOut" }
-  };
-
-  const staggerContainer = {
-    animate: {
-      transition: { staggerChildren: 0.1 }
-    }
-  };
 
   return (
     <div className="min-h-screen bg-[#030712] overflow-hidden">
@@ -30,22 +17,14 @@ const LandingPage = () => {
       {/* Navigation */}
       <nav className="fixed top-0 left-0 right-0 z-40 glass-heavy">
         <div className="max-w-7xl mx-auto px-6 md:px-8 py-4 flex items-center justify-between">
-          <motion.div 
-            initial={{ opacity: 0, x: -20 }}
-            animate={{ opacity: 1, x: 0 }}
-            className="flex items-center gap-2"
-          >
+          <div className="flex items-center gap-2 animate-fade-in">
             <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center">
               <MessageSquare className="w-5 h-5 text-white" />
             </div>
             <span className="font-outfit font-bold text-xl text-white">MessageCraft</span>
-          </motion.div>
+          </div>
           
-          <motion.div 
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            className="flex items-center gap-4"
-          >
+          <div className="flex items-center gap-4 animate-fade-in">
             <Button 
               variant="ghost" 
               className="text-gray-400 hover:text-white hidden md:inline-flex"
@@ -61,46 +40,41 @@ const LandingPage = () => {
             >
               Get Started
             </Button>
-          </motion.div>
+          </div>
         </div>
       </nav>
 
       {/* Hero Section */}
       <section className="min-h-screen flex flex-col justify-center pt-20 gradient-hero relative">
         <div className="max-w-7xl mx-auto px-6 md:px-8 py-24 md:py-32">
-          <motion.div 
-            variants={staggerContainer}
-            initial="initial"
-            animate="animate"
-            className="max-w-4xl"
-          >
-            <motion.div variants={fadeUp} className="mb-6">
+          <div className="max-w-4xl">
+            <div className="mb-6 animate-slide-up" style={{ animationDelay: '0ms' }}>
               <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-blue-500/10 border border-blue-500/20 text-blue-400 text-sm font-medium">
                 <Zap className="w-4 h-4" />
                 AI-Powered Business Communication
               </span>
-            </motion.div>
+            </div>
             
-            <motion.h1 
-              variants={fadeUp}
-              className="font-outfit font-bold text-4xl sm:text-5xl lg:text-7xl text-white leading-tight mb-6"
+            <h1 
+              className="font-outfit font-bold text-4xl sm:text-5xl lg:text-7xl text-white leading-tight mb-6 animate-slide-up"
+              style={{ animationDelay: '100ms' }}
             >
               Negotiate Smarter.
               <br />
               <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-blue-600">
                 Close Faster.
               </span>
-            </motion.h1>
+            </h1>
             
-            <motion.p 
-              variants={fadeUp}
-              className="text-gray-400 text-lg md:text-xl max-w-2xl mb-10 leading-relaxed"
+            <p 
+              className="text-gray-400 text-lg md:text-xl max-w-2xl mb-10 leading-relaxed animate-slide-up"
+              style={{ animationDelay: '200ms' }}
             >
               Transform your WeChat business communications with AI. Generate professional, 
               culturally-aware messages that close deals and build relationships.
-            </motion.p>
+            </p>
             
-            <motion.div variants={fadeUp} className="flex flex-col sm:flex-row gap-4">
+            <div className="flex flex-col sm:flex-row gap-4 animate-slide-up" style={{ animationDelay: '300ms' }}>
               <Button 
                 size="lg"
                 className="bg-blue-600 hover:bg-blue-500 text-white rounded-full px-8 py-6 text-lg btn-glow"
@@ -119,17 +93,12 @@ const LandingPage = () => {
                 <Play className="w-5 h-5 mr-2" />
                 Watch Demo
               </Button>
-            </motion.div>
-          </motion.div>
+            </div>
+          </div>
         </div>
 
         {/* Hero Visual */}
-        <motion.div 
-          initial={{ opacity: 0, y: 40 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.8, delay: 0.4 }}
-          className="max-w-7xl mx-auto px-6 md:px-8 pb-24"
-        >
+        <div className="max-w-7xl mx-auto px-6 md:px-8 pb-24 animate-slide-up" style={{ animationDelay: '400ms' }}>
           <div className="glass-heavy rounded-2xl p-6 md:p-8 shadow-2xl">
             <div className="flex items-center gap-3 mb-6">
               <div className="flex gap-2">
@@ -154,18 +123,13 @@ const LandingPage = () => {
               </div>
             </div>
           </div>
-        </motion.div>
+        </div>
       </section>
 
       {/* Problem Section */}
       <section className="py-24 md:py-32 relative">
         <div className="max-w-7xl mx-auto px-6 md:px-8">
-          <motion.div 
-            initial={{ opacity: 0 }}
-            whileInView={{ opacity: 1 }}
-            viewport={{ once: true }}
-            className="grid md:grid-cols-2 gap-12 md:gap-20 items-center"
-          >
+          <div className="grid md:grid-cols-2 gap-12 md:gap-20 items-center">
             <div>
               <span className="text-blue-400 text-sm font-medium uppercase tracking-wider mb-4 block">The Challenge</span>
               <h2 className="font-outfit font-bold text-3xl md:text-4xl text-white mb-6">
@@ -221,24 +185,19 @@ const LandingPage = () => {
                 </div>
               </div>
             </div>
-          </motion.div>
+          </div>
         </div>
       </section>
 
       {/* How It Works */}
       <section className="py-24 md:py-32 relative">
         <div className="max-w-7xl mx-auto px-6 md:px-8">
-          <motion.div 
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            className="text-center mb-16"
-          >
+          <div className="text-center mb-16">
             <span className="text-blue-400 text-sm font-medium uppercase tracking-wider mb-4 block">How It Works</span>
             <h2 className="font-outfit font-bold text-3xl md:text-4xl text-white">
               Three Steps to Perfect Messages
             </h2>
-          </motion.div>
+          </div>
 
           <div className="grid md:grid-cols-3 gap-6">
             {[
@@ -264,12 +223,8 @@ const LandingPage = () => {
                 image: null
               }
             ].map((item, i) => (
-              <motion.div
+              <div
                 key={i}
-                initial={{ opacity: 0, y: 20 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ delay: i * 0.1 }}
                 className="group relative glass-heavy rounded-2xl p-8 hover:border-blue-500/30 transition-all duration-300"
               >
                 <div className="absolute top-8 right-8 text-6xl font-outfit font-bold text-white/5">
@@ -285,7 +240,7 @@ const LandingPage = () => {
                     <img src={item.image} alt={item.title} className="w-full h-32 object-cover" />
                   </div>
                 )}
-              </motion.div>
+              </div>
             ))}
           </div>
         </div>
@@ -294,17 +249,12 @@ const LandingPage = () => {
       {/* Features */}
       <section className="py-24 md:py-32 relative">
         <div className="max-w-7xl mx-auto px-6 md:px-8">
-          <motion.div 
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            className="text-center mb-16"
-          >
+          <div className="text-center mb-16">
             <span className="text-blue-400 text-sm font-medium uppercase tracking-wider mb-4 block">Features</span>
             <h2 className="font-outfit font-bold text-3xl md:text-4xl text-white">
               Built for Business Success
             </h2>
-          </motion.div>
+          </div>
 
           <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
             {[
@@ -313,18 +263,14 @@ const LandingPage = () => {
               { icon: Shield, title: "Tone Control", desc: "From casual to formal, always appropriate" },
               { icon: CheckCircle, title: "WeChat Optimized", desc: "Formatted perfectly for the platform" }
             ].map((feature, i) => (
-              <motion.div
+              <div
                 key={i}
-                initial={{ opacity: 0, y: 20 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ delay: i * 0.05 }}
                 className="glass-light rounded-xl p-6 hover:-translate-y-1 transition-transform duration-300"
               >
                 <feature.icon className="w-8 h-8 text-blue-400 mb-4" />
                 <h3 className="font-outfit font-semibold text-white mb-2">{feature.title}</h3>
                 <p className="text-gray-500 text-sm">{feature.desc}</p>
-              </motion.div>
+              </div>
             ))}
           </div>
         </div>
@@ -333,12 +279,7 @@ const LandingPage = () => {
       {/* CTA Section */}
       <section className="py-24 md:py-32 relative">
         <div className="max-w-7xl mx-auto px-6 md:px-8">
-          <motion.div 
-            initial={{ opacity: 0, scale: 0.95 }}
-            whileInView={{ opacity: 1, scale: 1 }}
-            viewport={{ once: true }}
-            className="glass-heavy rounded-3xl p-12 md:p-20 text-center relative overflow-hidden"
-          >
+          <div className="glass-heavy rounded-3xl p-12 md:p-20 text-center relative overflow-hidden">
             <div className="absolute inset-0 bg-gradient-to-r from-blue-600/10 via-transparent to-blue-600/10"></div>
             <div className="relative z-10">
               <h2 className="font-outfit font-bold text-3xl md:text-5xl text-white mb-6">
@@ -358,7 +299,7 @@ const LandingPage = () => {
                 <ArrowRight className="w-5 h-5 ml-2" />
               </Button>
             </div>
-          </motion.div>
+          </div>
         </div>
       </section>
 
