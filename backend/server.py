@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter, HTTPException, Request, Response, Depends
+from fastapi import FastAPI, APIRouter, HTTPException, Request, Response, Depends, UploadFile, File
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -10,6 +10,7 @@ from typing import List, Optional
 import uuid
 from datetime import datetime, timezone, timedelta
 import httpx
+import base64
 from emergentintegrations.llm.chat import LlmChat, UserMessage
 
 ROOT_DIR = Path(__file__).parent
@@ -33,6 +34,10 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
+# Constants
+FREE_MESSAGE_LIMIT = 5
+PREMIUM_PRICE = 20
+
 # =============== Models ===============
 
 class User(BaseModel):
@@ -42,6 +47,9 @@ class User(BaseModel):
     name: str
     picture: Optional[str] = None
     auth_provider: str = "google"
+    is_premium: bool = False
+    message_count: int = 0
+    premium_expires_at: Optional[datetime] = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 class UserSession(BaseModel):
@@ -65,12 +73,23 @@ class Message(BaseModel):
     model_config = ConfigDict(extra="ignore")
     message_id: str = Field(default_factory=lambda: f"msg_{uuid.uuid4().hex[:12]}")
     conversation_id: str
-    role: str  # 'user' or 'assistant'
+    role: str
     content: str
     natural_version: Optional[str] = None
     professional_version: Optional[str] = None
     selected_version: Optional[str] = None
-    wechat_status: Optional[str] = None  # 'pending', 'sent', 'failed'
+    wechat_status: Optional[str] = None
+    image_url: Optional[str] = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class Product(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    product_id: str = Field(default_factory=lambda: f"prod_{uuid.uuid4().hex[:12]}")
+    name: str
+    description: str
+    category: str
+    image_url: Optional[str] = None
+    manufacturers: List[dict] = []
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 # =============== Request/Response Models ===============
@@ -82,6 +101,7 @@ class GenerateMessageRequest(BaseModel):
     target_username: str
     message_intent: str
     conversation_id: Optional[str] = None
+    image_base64: Optional[str] = None
 
 class GeneratedMessage(BaseModel):
     natural_version: str
@@ -91,7 +111,7 @@ class GeneratedMessage(BaseModel):
 
 class SelectVersionRequest(BaseModel):
     message_id: str
-    selected_version: str  # 'natural' or 'professional'
+    selected_version: str
 
 class SendToWeChatRequest(BaseModel):
     message_id: str
@@ -101,10 +121,16 @@ class ConversationCreate(BaseModel):
     title: Optional[str] = "New Conversation"
     target_username: Optional[str] = ""
 
+class ProductSearchRequest(BaseModel):
+    query: str
+    category: Optional[str] = None
+
+class UpgradeToPremiumRequest(BaseModel):
+    payment_method: str = "card"
+
 # =============== Auth Helpers ===============
 
 async def get_current_user(request: Request) -> User:
-    """Extract user from session token (cookie or header)"""
     session_token = request.cookies.get("session_token")
     
     if not session_token:
@@ -141,11 +167,31 @@ async def get_current_user(request: Request) -> User:
     
     return User(**user_doc)
 
+async def check_message_limit(user: User):
+    """Check if user can send more messages"""
+    if user.is_premium:
+        # Check if premium is still valid
+        if user.premium_expires_at:
+            expires_at = user.premium_expires_at
+            if isinstance(expires_at, str):
+                expires_at = datetime.fromisoformat(expires_at)
+            if expires_at.tzinfo is None:
+                expires_at = expires_at.replace(tzinfo=timezone.utc)
+            if expires_at > datetime.now(timezone.utc):
+                return True
+    
+    # Free user - check message count
+    if user.message_count >= FREE_MESSAGE_LIMIT:
+        raise HTTPException(
+            status_code=403, 
+            detail=f"Free limit reached. Upgrade to Premium for unlimited messages. You've used {user.message_count}/{FREE_MESSAGE_LIMIT} messages."
+        )
+    return True
+
 # =============== Auth Routes ===============
 
 @api_router.post("/auth/session")
 async def exchange_session(request: SessionRequest, response: Response):
-    """Exchange session_id from Emergent Auth for session_token"""
     try:
         async with httpx.AsyncClient() as client:
             auth_response = await client.get(
@@ -181,6 +227,9 @@ async def exchange_session(request: SessionRequest, response: Response):
             "name": auth_data["name"],
             "picture": auth_data.get("picture"),
             "auth_provider": "google",
+            "is_premium": False,
+            "message_count": 0,
+            "premium_expires_at": None,
             "created_at": datetime.now(timezone.utc).isoformat()
         }
         await db.users.insert_one(new_user)
@@ -209,7 +258,6 @@ async def exchange_session(request: SessionRequest, response: Response):
 
 @api_router.post("/auth/mock-login")
 async def mock_login(response: Response, provider: str = "wechat"):
-    """Mock login for WeChat and iCloud (development only)"""
     user_id = f"user_{uuid.uuid4().hex[:12]}"
     session_token = f"mock_sess_{uuid.uuid4().hex}"
     
@@ -219,6 +267,9 @@ async def mock_login(response: Response, provider: str = "wechat"):
         "name": f"Mock {provider.title()} User",
         "picture": None,
         "auth_provider": provider,
+        "is_premium": False,
+        "message_count": 0,
+        "premium_expires_at": None,
         "created_at": datetime.now(timezone.utc).isoformat()
     }
     await db.users.insert_one(mock_user)
@@ -242,22 +293,31 @@ async def mock_login(response: Response, provider: str = "wechat"):
         path="/"
     )
     
-    return {"user_id": user_id, "name": mock_user["name"], "email": mock_user["email"], "auth_provider": provider}
+    return {
+        "user_id": user_id, 
+        "name": mock_user["name"], 
+        "email": mock_user["email"], 
+        "auth_provider": provider,
+        "is_premium": False,
+        "message_count": 0
+    }
 
 @api_router.get("/auth/me")
 async def get_me(user: User = Depends(get_current_user)):
-    """Get current authenticated user"""
     return {
         "user_id": user.user_id,
         "email": user.email,
         "name": user.name,
         "picture": user.picture,
-        "auth_provider": user.auth_provider
+        "auth_provider": user.auth_provider,
+        "is_premium": user.is_premium,
+        "message_count": user.message_count,
+        "message_limit": FREE_MESSAGE_LIMIT,
+        "premium_expires_at": user.premium_expires_at.isoformat() if user.premium_expires_at else None
     }
 
 @api_router.post("/auth/logout")
 async def logout(request: Request, response: Response):
-    """Logout and clear session"""
     session_token = request.cookies.get("session_token")
     if session_token:
         await db.user_sessions.delete_one({"session_token": session_token})
@@ -265,11 +325,57 @@ async def logout(request: Request, response: Response):
     response.delete_cookie(key="session_token", path="/")
     return {"message": "Logged out successfully"}
 
+# =============== Subscription Routes ===============
+
+@api_router.post("/subscription/upgrade")
+async def upgrade_to_premium(data: UpgradeToPremiumRequest, user: User = Depends(get_current_user)):
+    """Simulate premium upgrade (in production, integrate with Stripe)"""
+    
+    # SIMULATED PAYMENT - In production, use Stripe/PayPal
+    expires_at = datetime.now(timezone.utc) + timedelta(days=30)
+    
+    await db.users.update_one(
+        {"user_id": user.user_id},
+        {"$set": {
+            "is_premium": True,
+            "premium_expires_at": expires_at.isoformat()
+        }}
+    )
+    
+    # Record payment
+    payment_record = {
+        "payment_id": f"pay_{uuid.uuid4().hex[:12]}",
+        "user_id": user.user_id,
+        "amount": PREMIUM_PRICE,
+        "currency": "USD",
+        "status": "completed",
+        "payment_method": data.payment_method,
+        "created_at": datetime.now(timezone.utc).isoformat()
+    }
+    await db.payments.insert_one(payment_record)
+    
+    return {
+        "success": True,
+        "message": "Upgraded to Premium!",
+        "expires_at": expires_at.isoformat(),
+        "price": PREMIUM_PRICE
+    }
+
+@api_router.get("/subscription/status")
+async def get_subscription_status(user: User = Depends(get_current_user)):
+    return {
+        "is_premium": user.is_premium,
+        "message_count": user.message_count,
+        "message_limit": FREE_MESSAGE_LIMIT if not user.is_premium else None,
+        "messages_remaining": max(0, FREE_MESSAGE_LIMIT - user.message_count) if not user.is_premium else None,
+        "premium_expires_at": user.premium_expires_at.isoformat() if user.premium_expires_at else None,
+        "premium_price": PREMIUM_PRICE
+    }
+
 # =============== Conversation Routes ===============
 
 @api_router.get("/conversations")
 async def get_conversations(user: User = Depends(get_current_user)):
-    """Get all conversations for the current user"""
     conversations = await db.conversations.find(
         {"user_id": user.user_id},
         {"_id": 0}
@@ -278,7 +384,6 @@ async def get_conversations(user: User = Depends(get_current_user)):
 
 @api_router.post("/conversations")
 async def create_conversation(data: ConversationCreate, user: User = Depends(get_current_user)):
-    """Create a new conversation"""
     conv = Conversation(
         user_id=user.user_id,
         title=data.title or "New Conversation",
@@ -292,7 +397,6 @@ async def create_conversation(data: ConversationCreate, user: User = Depends(get
 
 @api_router.get("/conversations/{conversation_id}")
 async def get_conversation(conversation_id: str, user: User = Depends(get_current_user)):
-    """Get a specific conversation with messages"""
     conv = await db.conversations.find_one(
         {"conversation_id": conversation_id, "user_id": user.user_id},
         {"_id": 0}
@@ -309,7 +413,6 @@ async def get_conversation(conversation_id: str, user: User = Depends(get_curren
 
 @api_router.delete("/conversations/{conversation_id}")
 async def delete_conversation(conversation_id: str, user: User = Depends(get_current_user)):
-    """Delete a conversation"""
     result = await db.conversations.delete_one(
         {"conversation_id": conversation_id, "user_id": user.user_id}
     )
@@ -323,7 +426,8 @@ async def delete_conversation(conversation_id: str, user: User = Depends(get_cur
 
 @api_router.post("/generate-message", response_model=GeneratedMessage)
 async def generate_message(data: GenerateMessageRequest, user: User = Depends(get_current_user)):
-    """Generate natural and professional versions of a message using AI"""
+    # Check message limit for free users
+    await check_message_limit(user)
     
     conversation_id = data.conversation_id
     if not conversation_id:
@@ -349,7 +453,8 @@ async def generate_message(data: GenerateMessageRequest, user: User = Depends(ge
     user_msg = Message(
         conversation_id=conversation_id,
         role="user",
-        content=f"To: {data.target_username}\n\nIntent: {data.message_intent}"
+        content=f"To: {data.target_username}\n\nIntent: {data.message_intent}",
+        image_url=data.image_base64[:100] if data.image_base64 else None
     )
     user_msg_dict = user_msg.model_dump()
     user_msg_dict["created_at"] = user_msg_dict["created_at"].isoformat()
@@ -360,39 +465,37 @@ async def generate_message(data: GenerateMessageRequest, user: User = Depends(ge
         if not api_key:
             raise HTTPException(status_code=500, detail="LLM API key not configured")
         
-        chat = LlmChat(
-            api_key=api_key,
-            session_id=f"gen_{uuid.uuid4().hex[:8]}",
-            system_message="""You are an expert multilingual business communication assistant specializing in WeChat messaging for international trade and negotiations. 
+        system_prompt = """You are an expert multilingual business communication assistant specializing in WeChat messaging for international trade and negotiations. 
 
 Your task is to generate TWO versions of a message based on the user's intent:
 
-1. NATURAL VERSION: A clear, friendly, and conversational message that sounds human and approachable. Use natural language that builds rapport.
+1. NATURAL VERSION: A clear, friendly, and conversational message that sounds human and approachable.
 
-2. PROFESSIONAL VERSION: A formal, business-appropriate message that maintains professionalism while being persuasive. Use proper business etiquette.
-
-Both versions should:
-- Be culturally appropriate for WeChat communication
-- Support the user's negotiation goals
-- Be concise yet effective
-- Work well in both English and Chinese contexts
+2. PROFESSIONAL VERSION: A formal, business-appropriate message that maintains professionalism while being persuasive.
 
 Respond in JSON format:
 {
   "natural": "your natural message here",
   "professional": "your professional message here"
 }"""
+
+        chat = LlmChat(
+            api_key=api_key,
+            session_id=f"gen_{uuid.uuid4().hex[:8]}",
+            system_message=system_prompt
         ).with_model("openai", "gpt-5.2")
         
-        user_message = UserMessage(
-            text=f"""Generate two versions of a WeChat message.
+        prompt = f"""Generate two versions of a WeChat message.
 
 Recipient: {data.target_username}
 Message Intent: {data.message_intent}
 
 Please provide both natural and professional versions in JSON format."""
-        )
+
+        if data.image_base64:
+            prompt += "\n\nNote: User has attached an image of a product they're discussing."
         
+        user_message = UserMessage(text=prompt)
         response = await chat.send_message(user_message)
         
         import json
@@ -426,6 +529,12 @@ Please provide both natural and professional versions in JSON format."""
     ai_msg_dict["created_at"] = ai_msg_dict["created_at"].isoformat()
     await db.messages.insert_one(ai_msg_dict)
     
+    # Increment message count for free users
+    await db.users.update_one(
+        {"user_id": user.user_id},
+        {"$inc": {"message_count": 1}}
+    )
+    
     return GeneratedMessage(
         natural_version=natural_version,
         professional_version=professional_version,
@@ -435,7 +544,6 @@ Please provide both natural and professional versions in JSON format."""
 
 @api_router.post("/select-version")
 async def select_version(data: SelectVersionRequest, user: User = Depends(get_current_user)):
-    """Select which version of the message to use"""
     result = await db.messages.update_one(
         {"message_id": data.message_id},
         {"$set": {"selected_version": data.selected_version}}
@@ -444,12 +552,121 @@ async def select_version(data: SelectVersionRequest, user: User = Depends(get_cu
         raise HTTPException(status_code=404, detail="Message not found")
     return {"message": "Version selected", "selected": data.selected_version}
 
+# =============== Product Search Routes (Premium Feature) ===============
+
+@api_router.post("/products/search")
+async def search_products(data: ProductSearchRequest, user: User = Depends(get_current_user)):
+    """Search for products and find manufacturers - Premium feature"""
+    if not user.is_premium:
+        raise HTTPException(
+            status_code=403, 
+            detail="Product search is a Premium feature. Upgrade to access."
+        )
+    
+    # SIMULATED product search - In production, integrate with Alibaba/Made-in-China API
+    mock_products = [
+        {
+            "product_id": f"prod_{uuid.uuid4().hex[:8]}",
+            "name": f"{data.query} - High Quality",
+            "description": f"Professional grade {data.query} for business use",
+            "category": data.category or "General",
+            "image_url": "https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=400",
+            "manufacturers": [
+                {
+                    "company_name": "Shenzhen Tech Co., Ltd",
+                    "wechat_id": "sz_tech_official",
+                    "location": "Shenzhen, China",
+                    "rating": 4.8,
+                    "verified": True
+                },
+                {
+                    "company_name": "Guangzhou Supply Chain",
+                    "wechat_id": "gz_supply_2024",
+                    "location": "Guangzhou, China",
+                    "rating": 4.5,
+                    "verified": True
+                }
+            ],
+            "min_order": 100,
+            "price_range": "$5-15 per unit"
+        },
+        {
+            "product_id": f"prod_{uuid.uuid4().hex[:8]}",
+            "name": f"{data.query} - Economy Version",
+            "description": f"Cost-effective {data.query} solution",
+            "category": data.category or "General",
+            "image_url": "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=400",
+            "manufacturers": [
+                {
+                    "company_name": "Yiwu Trading Corp",
+                    "wechat_id": "yiwu_trade_co",
+                    "location": "Yiwu, China",
+                    "rating": 4.2,
+                    "verified": True
+                }
+            ],
+            "min_order": 500,
+            "price_range": "$1-5 per unit"
+        }
+    ]
+    
+    return {
+        "query": data.query,
+        "results": mock_products,
+        "total": len(mock_products)
+    }
+
+@api_router.get("/products/categories")
+async def get_product_categories(user: User = Depends(get_current_user)):
+    """Get product categories"""
+    categories = [
+        {"id": "electronics", "name": "Electronics", "icon": "cpu"},
+        {"id": "clothing", "name": "Clothing & Apparel", "icon": "shirt"},
+        {"id": "home", "name": "Home & Garden", "icon": "home"},
+        {"id": "beauty", "name": "Beauty & Health", "icon": "heart"},
+        {"id": "toys", "name": "Toys & Games", "icon": "gamepad"},
+        {"id": "sports", "name": "Sports & Outdoors", "icon": "trophy"},
+        {"id": "auto", "name": "Auto Parts", "icon": "car"},
+        {"id": "industrial", "name": "Industrial Equipment", "icon": "factory"}
+    ]
+    return categories
+
+# =============== Image Upload (Premium Feature) ===============
+
+@api_router.post("/upload/image")
+async def upload_image(file: UploadFile = File(...), user: User = Depends(get_current_user)):
+    """Upload image for product analysis - Premium feature"""
+    if not user.is_premium:
+        raise HTTPException(
+            status_code=403, 
+            detail="Image upload is a Premium feature. Upgrade to access."
+        )
+    
+    contents = await file.read()
+    base64_image = base64.b64encode(contents).decode('utf-8')
+    
+    # Store image reference
+    image_record = {
+        "image_id": f"img_{uuid.uuid4().hex[:12]}",
+        "user_id": user.user_id,
+        "filename": file.filename,
+        "content_type": file.content_type,
+        "size": len(contents),
+        "base64_preview": base64_image[:100],
+        "created_at": datetime.now(timezone.utc).isoformat()
+    }
+    await db.images.insert_one(image_record)
+    
+    return {
+        "image_id": image_record["image_id"],
+        "filename": file.filename,
+        "base64": base64_image
+    }
+
 # =============== WeChat Simulation Routes ===============
 
 @api_router.post("/wechat/send")
 async def send_to_wechat(data: SendToWeChatRequest, user: User = Depends(get_current_user)):
-    """Simulate sending message to WeChat (placeholder for real API)"""
-    
     message = await db.messages.find_one(
         {"message_id": data.message_id},
         {"_id": 0}
@@ -461,8 +678,6 @@ async def send_to_wechat(data: SendToWeChatRequest, user: User = Depends(get_cur
     selected = message.get("selected_version", "natural")
     content = message.get("natural_version") if selected == "natural" else message.get("professional_version")
     
-    # PLACEHOLDER: This is where real WeChat API integration would go
-    # For now, we simulate a successful send
     logger.info(f"[WeChat Simulation] Sending to {data.target_username}: {content[:50]}...")
     
     await db.messages.update_one(
@@ -470,7 +685,6 @@ async def send_to_wechat(data: SendToWeChatRequest, user: User = Depends(get_cur
         {"$set": {"wechat_status": "sent"}}
     )
     
-    # Store in sent_messages for history
     sent_record = {
         "sent_id": f"sent_{uuid.uuid4().hex[:12]}",
         "user_id": user.user_id,
@@ -491,7 +705,6 @@ async def send_to_wechat(data: SendToWeChatRequest, user: User = Depends(get_cur
 
 @api_router.get("/wechat/sent-history")
 async def get_sent_history(user: User = Depends(get_current_user)):
-    """Get history of sent WeChat messages"""
     history = await db.sent_messages.find(
         {"user_id": user.user_id},
         {"_id": 0}
@@ -502,7 +715,7 @@ async def get_sent_history(user: User = Depends(get_current_user)):
 
 @api_router.get("/")
 async def root():
-    return {"message": "WeChat AI Negotiator API", "version": "1.0.0"}
+    return {"message": "WeChat AI Negotiator API", "version": "2.0.0"}
 
 # Include the router in the main app
 app.include_router(api_router)
