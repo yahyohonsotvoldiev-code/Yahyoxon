@@ -237,22 +237,26 @@ const Dashboard = () => {
     }
   };
 
-  const handleUpgrade = async () => {
+  const handleUpgrade = async (packageId = "monthly") => {
     setUpgrading(true);
     try {
-      const response = await fetch(`${API}/subscription/upgrade`, {
+      const originUrl = window.location.origin;
+      const response = await fetch(`${API}/payments/create-checkout`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ payment_method: 'card' })
+        body: JSON.stringify({ 
+          package_id: packageId,
+          origin_url: originUrl
+        })
       });
 
       if (response.ok) {
-        toast.success("Welcome to Premium!");
-        setShowUpgradeModal(false);
-        refreshUser();
+        const data = await response.json();
+        // Redirect to Stripe Checkout
+        window.location.href = data.checkout_url;
       } else {
-        toast.error("Upgrade failed");
+        toast.error("Failed to start checkout");
       }
     } catch (error) {
       toast.error("Error processing payment");
