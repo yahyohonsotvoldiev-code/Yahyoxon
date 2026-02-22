@@ -5,6 +5,8 @@ import { Toaster, toast } from "sonner";
 import LandingPage from "./pages/LandingPage";
 import Dashboard from "./pages/Dashboard";
 import AuthPage from "./pages/AuthPage";
+import ProductSearch from "./pages/ProductSearch";
+import PricingPage from "./pages/PricingPage";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
@@ -58,8 +60,22 @@ const AuthProvider = ({ children }) => {
     }
   };
 
+  const refreshUser = async () => {
+    try {
+      const response = await fetch(`${API}/auth/me`, {
+        credentials: 'include'
+      });
+      if (response.ok) {
+        const userData = await response.json();
+        setUser(userData);
+      }
+    } catch (error) {
+      console.error("Refresh user failed:", error);
+    }
+  };
+
   return (
-    <AuthContext.Provider value={{ user, setUser, loading, logout, checkAuth, login, authChecked }}>
+    <AuthContext.Provider value={{ user, setUser, loading, logout, checkAuth, login, authChecked, refreshUser }}>
       {children}
     </AuthContext.Provider>
   );
@@ -128,7 +144,6 @@ const ProtectedRoute = ({ children }) => {
   const { user, loading, authChecked } = useAuth();
   const location = useLocation();
 
-  // Show loading only during initial auth check
   if (loading && !authChecked) {
     return (
       <div className="min-h-screen bg-[#030712] flex items-center justify-center">
@@ -137,17 +152,14 @@ const ProtectedRoute = ({ children }) => {
     );
   }
 
-  // If user exists (either from auth check or login), show dashboard
   if (user) {
     return children;
   }
 
-  // Only redirect if auth has been checked and no user
   if (authChecked && !user) {
     return <Navigate to="/auth" state={{ from: location }} replace />;
   }
 
-  // Default loading state
   return (
     <div className="min-h-screen bg-[#030712] flex items-center justify-center">
       <div className="w-12 h-12 border-2 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
@@ -159,7 +171,6 @@ const ProtectedRoute = ({ children }) => {
 const AppRouter = () => {
   const location = useLocation();
   
-  // Check for session_id in hash synchronously
   if (location.hash?.includes('session_id=')) {
     return <AuthCallback />;
   }
@@ -168,11 +179,20 @@ const AppRouter = () => {
     <Routes>
       <Route path="/" element={<LandingPage />} />
       <Route path="/auth" element={<AuthPage />} />
+      <Route path="/pricing" element={<PricingPage />} />
       <Route 
         path="/dashboard" 
         element={
           <ProtectedRoute>
             <Dashboard />
+          </ProtectedRoute>
+        } 
+      />
+      <Route 
+        path="/search" 
+        element={
+          <ProtectedRoute>
+            <ProductSearch />
           </ProtectedRoute>
         } 
       />
@@ -184,7 +204,7 @@ function App() {
   return (
     <div className="App">
       <Toaster 
-        position="top-right" 
+        position="top-center" 
         theme="dark"
         toastOptions={{
           style: {
