@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { MessageSquare, ArrowLeft } from "lucide-react";
+import { MessageSquare, ArrowLeft, Sparkles } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { toast } from "sonner";
 import { API, useAuth } from "../App";
@@ -34,8 +34,7 @@ const AuthPage = () => {
       if (response.ok) {
         const userData = await response.json();
         login(userData);
-        toast.success(`Logged in as ${provider} user (demo mode)`);
-        // Small delay to ensure state updates
+        toast.success(`Welcome! You have 5 free messages.`);
         setTimeout(() => {
           navigate('/dashboard', { replace: true });
         }, 100);
