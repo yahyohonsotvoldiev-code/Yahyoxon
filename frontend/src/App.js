@@ -18,6 +18,7 @@ export const useAuth = () => useContext(AuthContext);
 const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [authChecked, setAuthChecked] = useState(false);
 
   useEffect(() => {
     checkAuth();
@@ -36,7 +37,13 @@ const AuthProvider = ({ children }) => {
       console.error("Auth check failed:", error);
     } finally {
       setLoading(false);
+      setAuthChecked(true);
     }
+  };
+
+  const login = (userData) => {
+    setUser(userData);
+    setLoading(false);
   };
 
   const logout = async () => {
@@ -52,7 +59,7 @@ const AuthProvider = ({ children }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, setUser, loading, logout, checkAuth }}>
+    <AuthContext.Provider value={{ user, setUser, loading, logout, checkAuth, login, authChecked }}>
       {children}
     </AuthContext.Provider>
   );
@@ -62,7 +69,7 @@ const AuthProvider = ({ children }) => {
 const AuthCallback = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { setUser } = useAuth();
+  const { login } = useAuth();
   const hasProcessed = useRef(false);
 
   useEffect(() => {
@@ -86,9 +93,9 @@ const AuthCallback = () => {
 
           if (response.ok) {
             const userData = await response.json();
-            setUser(userData);
+            login(userData);
             toast.success("Welcome back!");
-            navigate('/dashboard', { replace: true, state: { user: userData } });
+            navigate('/dashboard', { replace: true });
           } else {
             toast.error("Authentication failed");
             navigate('/auth', { replace: true });
@@ -104,7 +111,7 @@ const AuthCallback = () => {
     };
 
     processAuth();
-  }, [location, navigate, setUser]);
+  }, [location, navigate, login]);
 
   return (
     <div className="min-h-screen bg-[#030712] flex items-center justify-center">
@@ -118,10 +125,11 @@ const AuthCallback = () => {
 
 // Protected Route
 const ProtectedRoute = ({ children }) => {
-  const { user, loading } = useAuth();
+  const { user, loading, authChecked } = useAuth();
   const location = useLocation();
 
-  if (loading) {
+  // Show loading only during initial auth check
+  if (loading && !authChecked) {
     return (
       <div className="min-h-screen bg-[#030712] flex items-center justify-center">
         <div className="w-12 h-12 border-2 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
@@ -129,11 +137,22 @@ const ProtectedRoute = ({ children }) => {
     );
   }
 
-  if (!user) {
+  // If user exists (either from auth check or login), show dashboard
+  if (user) {
+    return children;
+  }
+
+  // Only redirect if auth has been checked and no user
+  if (authChecked && !user) {
     return <Navigate to="/auth" state={{ from: location }} replace />;
   }
 
-  return children;
+  // Default loading state
+  return (
+    <div className="min-h-screen bg-[#030712] flex items-center justify-center">
+      <div className="w-12 h-12 border-2 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
+    </div>
+  );
 };
 
 // App Router
