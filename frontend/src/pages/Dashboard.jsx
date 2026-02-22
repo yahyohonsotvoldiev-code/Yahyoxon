@@ -611,15 +611,14 @@ const Dashboard = () => {
             </div>
             
             <h2 className="font-outfit font-bold text-xl text-white mb-2">Upgrade to Premium</h2>
-            <p className="text-gray-400 text-sm mb-6">Unlock all features for just $20/month</p>
+            <p className="text-gray-400 text-sm mb-4">Unlock all features</p>
 
             <div className="space-y-3 text-left mb-6">
               {[
                 "Unlimited message generation",
                 "Image upload & analysis",
                 "Product search & supplier finder",
-                "Company WeChat discovery",
-                "Priority AI processing"
+                "Company WeChat discovery"
               ].map((feature, i) => (
                 <div key={i} className="flex items-center gap-3">
                   <Check className="w-5 h-5 text-green-400 flex-shrink-0" />
@@ -628,24 +627,41 @@ const Dashboard = () => {
               ))}
             </div>
 
-            <Button
-              onClick={handleUpgrade}
-              disabled={upgrading}
-              className="w-full bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-xl h-12 text-base font-medium"
-              data-testid="confirm-upgrade-btn"
-            >
-              {upgrading ? (
-                <Loader2 className="w-5 h-5 animate-spin" />
-              ) : (
-                <>
-                  Upgrade for $20/month
-                </>
-              )}
-            </Button>
+            {/* Pricing Options */}
+            <div className="space-y-3 mb-4">
+              <Button
+                onClick={() => handleUpgrade("monthly")}
+                disabled={upgrading}
+                className="w-full bg-blue-600 hover:bg-blue-500 text-white rounded-xl h-12"
+                data-testid="upgrade-monthly-btn"
+              >
+                {upgrading ? (
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                ) : (
+                  "$20/month"
+                )}
+              </Button>
+              
+              <Button
+                onClick={() => handleUpgrade("yearly")}
+                disabled={upgrading}
+                className="w-full bg-gradient-to-r from-purple-600 to-pink-600 text-white rounded-xl h-12 relative"
+                data-testid="upgrade-yearly-btn"
+              >
+                <span className="absolute -top-2 right-2 bg-green-500 text-xs px-2 py-0.5 rounded-full">
+                  Save 25%
+                </span>
+                {upgrading ? (
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                ) : (
+                  "$180/year"
+                )}
+              </Button>
+            </div>
 
             <button
               onClick={() => setShowUpgradeModal(false)}
-              className="mt-4 text-gray-500 text-sm"
+              className="text-gray-500 text-sm"
             >
               Maybe later
             </button>
