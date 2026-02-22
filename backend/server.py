@@ -6,12 +6,13 @@ import os
 import logging
 from pathlib import Path
 from pydantic import BaseModel, Field, ConfigDict
-from typing import List, Optional
+from typing import List, Optional, Dict
 import uuid
 from datetime import datetime, timezone, timedelta
 import httpx
 import base64
 from emergentintegrations.llm.chat import LlmChat, UserMessage
+from emergentintegrations.payments.stripe.checkout import StripeCheckout, CheckoutSessionResponse, CheckoutStatusResponse, CheckoutSessionRequest
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -20,6 +21,9 @@ load_dotenv(ROOT_DIR / '.env')
 mongo_url = os.environ['MONGO_URL']
 client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
+
+# Stripe setup
+STRIPE_API_KEY = os.environ.get('STRIPE_API_KEY')
 
 # Create the main app without a prefix
 app = FastAPI()
@@ -34,9 +38,12 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-# Constants
+# Constants - Fixed pricing (security: never accept from frontend)
 FREE_MESSAGE_LIMIT = 5
-PREMIUM_PRICE = 20
+PREMIUM_PACKAGES = {
+    "monthly": {"price": 20.00, "duration_days": 30, "name": "Premium Monthly"},
+    "yearly": {"price": 180.00, "duration_days": 365, "name": "Premium Yearly"}
+}
 
 # =============== Models ===============
 
@@ -82,16 +89,6 @@ class Message(BaseModel):
     image_url: Optional[str] = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
-class Product(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-    product_id: str = Field(default_factory=lambda: f"prod_{uuid.uuid4().hex[:12]}")
-    name: str
-    description: str
-    category: str
-    image_url: Optional[str] = None
-    manufacturers: List[dict] = []
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-
 # =============== Request/Response Models ===============
 
 class SessionRequest(BaseModel):
@@ -125,8 +122,12 @@ class ProductSearchRequest(BaseModel):
     query: str
     category: Optional[str] = None
 
-class UpgradeToPremiumRequest(BaseModel):
-    payment_method: str = "card"
+class CreateCheckoutRequest(BaseModel):
+    package_id: str  # "monthly" or "yearly"
+    origin_url: str  # Frontend origin URL
+
+class CheckoutStatusRequest(BaseModel):
+    session_id: str
 
 # =============== Auth Helpers ===============
 
@@ -168,9 +169,7 @@ async def get_current_user(request: Request) -> User:
     return User(**user_doc)
 
 async def check_message_limit(user: User):
-    """Check if user can send more messages"""
     if user.is_premium:
-        # Check if premium is still valid
         if user.premium_expires_at:
             expires_at = user.premium_expires_at
             if isinstance(expires_at, str):
@@ -180,11 +179,10 @@ async def check_message_limit(user: User):
             if expires_at > datetime.now(timezone.utc):
                 return True
     
-    # Free user - check message count
     if user.message_count >= FREE_MESSAGE_LIMIT:
         raise HTTPException(
             status_code=403, 
-            detail=f"Free limit reached. Upgrade to Premium for unlimited messages. You've used {user.message_count}/{FREE_MESSAGE_LIMIT} messages."
+            detail=f"Free limit reached. Upgrade to Premium for unlimited messages."
         )
     return True
 
@@ -193,8 +191,8 @@ async def check_message_limit(user: User):
 @api_router.post("/auth/session")
 async def exchange_session(request: SessionRequest, response: Response):
     try:
-        async with httpx.AsyncClient() as client:
-            auth_response = await client.get(
+        async with httpx.AsyncClient() as http_client:
+            auth_response = await http_client.get(
                 "https://demobackend.emergentagent.com/auth/v1/env/oauth/session-data",
                 headers={"X-Session-ID": request.session_id}
             )
@@ -325,41 +323,235 @@ async def logout(request: Request, response: Response):
     response.delete_cookie(key="session_token", path="/")
     return {"message": "Logged out successfully"}
 
-# =============== Subscription Routes ===============
+# =============== Stripe Payment Routes ===============
 
-@api_router.post("/subscription/upgrade")
-async def upgrade_to_premium(data: UpgradeToPremiumRequest, user: User = Depends(get_current_user)):
-    """Simulate premium upgrade (in production, integrate with Stripe)"""
+@api_router.get("/payments/packages")
+async def get_packages():
+    """Get available subscription packages"""
+    return {
+        "packages": [
+            {
+                "id": "monthly",
+                "name": "Premium Monthly",
+                "price": 20.00,
+                "currency": "USD",
+                "duration": "30 days",
+                "features": [
+                    "Unlimited messages",
+                    "Image upload & analysis",
+                    "Product search",
+                    "Supplier WeChat discovery"
+                ]
+            },
+            {
+                "id": "yearly",
+                "name": "Premium Yearly",
+                "price": 180.00,
+                "currency": "USD",
+                "duration": "365 days",
+                "save": "25%",
+                "features": [
+                    "Unlimited messages",
+                    "Image upload & analysis",
+                    "Product search",
+                    "Supplier WeChat discovery",
+                    "Priority support"
+                ]
+            }
+        ]
+    }
+
+@api_router.post("/payments/create-checkout")
+async def create_checkout(data: CreateCheckoutRequest, request: Request, user: User = Depends(get_current_user)):
+    """Create Stripe checkout session"""
     
-    # SIMULATED PAYMENT - In production, use Stripe/PayPal
-    expires_at = datetime.now(timezone.utc) + timedelta(days=30)
+    # Validate package (security: amount comes from server, not client)
+    if data.package_id not in PREMIUM_PACKAGES:
+        raise HTTPException(status_code=400, detail="Invalid package")
     
-    await db.users.update_one(
-        {"user_id": user.user_id},
-        {"$set": {
-            "is_premium": True,
-            "premium_expires_at": expires_at.isoformat()
-        }}
+    package = PREMIUM_PACKAGES[data.package_id]
+    
+    if not STRIPE_API_KEY:
+        raise HTTPException(status_code=500, detail="Payment service not configured")
+    
+    # Build URLs from frontend origin (not hardcoded)
+    success_url = f"{data.origin_url}/payment/success?session_id={{CHECKOUT_SESSION_ID}}"
+    cancel_url = f"{data.origin_url}/dashboard"
+    
+    # Initialize Stripe
+    host_url = str(request.base_url)
+    webhook_url = f"{host_url}api/webhook/stripe"
+    stripe_checkout = StripeCheckout(api_key=STRIPE_API_KEY, webhook_url=webhook_url)
+    
+    # Create checkout session
+    checkout_request = CheckoutSessionRequest(
+        amount=package["price"],
+        currency="usd",
+        success_url=success_url,
+        cancel_url=cancel_url,
+        metadata={
+            "user_id": user.user_id,
+            "user_email": user.email,
+            "package_id": data.package_id,
+            "package_name": package["name"]
+        }
     )
     
-    # Record payment
-    payment_record = {
-        "payment_id": f"pay_{uuid.uuid4().hex[:12]}",
-        "user_id": user.user_id,
-        "amount": PREMIUM_PRICE,
-        "currency": "USD",
-        "status": "completed",
-        "payment_method": data.payment_method,
-        "created_at": datetime.now(timezone.utc).isoformat()
-    }
-    await db.payments.insert_one(payment_record)
+    try:
+        session: CheckoutSessionResponse = await stripe_checkout.create_checkout_session(checkout_request)
+        
+        # Create payment transaction record BEFORE redirect
+        transaction = {
+            "transaction_id": f"txn_{uuid.uuid4().hex[:12]}",
+            "session_id": session.session_id,
+            "user_id": user.user_id,
+            "user_email": user.email,
+            "package_id": data.package_id,
+            "amount": package["price"],
+            "currency": "USD",
+            "payment_status": "pending",
+            "created_at": datetime.now(timezone.utc).isoformat()
+        }
+        await db.payment_transactions.insert_one(transaction)
+        
+        return {
+            "checkout_url": session.url,
+            "session_id": session.session_id
+        }
+    except Exception as e:
+        logger.error(f"Stripe checkout error: {e}")
+        raise HTTPException(status_code=500, detail="Failed to create checkout session")
+
+@api_router.get("/payments/status/{session_id}")
+async def get_payment_status(session_id: str, user: User = Depends(get_current_user)):
+    """Check payment status and activate premium if paid"""
     
-    return {
-        "success": True,
-        "message": "Upgraded to Premium!",
-        "expires_at": expires_at.isoformat(),
-        "price": PREMIUM_PRICE
-    }
+    if not STRIPE_API_KEY:
+        raise HTTPException(status_code=500, detail="Payment service not configured")
+    
+    # Find transaction
+    transaction = await db.payment_transactions.find_one(
+        {"session_id": session_id, "user_id": user.user_id},
+        {"_id": 0}
+    )
+    
+    if not transaction:
+        raise HTTPException(status_code=404, detail="Transaction not found")
+    
+    # If already processed, return status
+    if transaction.get("payment_status") == "paid":
+        return {
+            "status": "complete",
+            "payment_status": "paid",
+            "message": "Payment already processed"
+        }
+    
+    # Check with Stripe
+    stripe_checkout = StripeCheckout(api_key=STRIPE_API_KEY, webhook_url="")
+    
+    try:
+        status: CheckoutStatusResponse = await stripe_checkout.get_checkout_status(session_id)
+        
+        # Update transaction
+        await db.payment_transactions.update_one(
+            {"session_id": session_id},
+            {"$set": {
+                "payment_status": status.payment_status,
+                "stripe_status": status.status,
+                "updated_at": datetime.now(timezone.utc).isoformat()
+            }}
+        )
+        
+        # If paid, activate premium (only once)
+        if status.payment_status == "paid":
+            # Check if not already activated for this session
+            existing_activation = await db.payment_transactions.find_one({
+                "session_id": session_id,
+                "activated": True
+            })
+            
+            if not existing_activation:
+                # Activate premium
+                package_id = transaction.get("package_id", "monthly")
+                duration_days = PREMIUM_PACKAGES.get(package_id, {}).get("duration_days", 30)
+                expires_at = datetime.now(timezone.utc) + timedelta(days=duration_days)
+                
+                await db.users.update_one(
+                    {"user_id": user.user_id},
+                    {"$set": {
+                        "is_premium": True,
+                        "premium_expires_at": expires_at.isoformat()
+                    }}
+                )
+                
+                # Mark as activated
+                await db.payment_transactions.update_one(
+                    {"session_id": session_id},
+                    {"$set": {"activated": True}}
+                )
+                
+                logger.info(f"Premium activated for user {user.user_id}")
+        
+        return {
+            "status": status.status,
+            "payment_status": status.payment_status,
+            "amount": status.amount_total / 100,  # Convert from cents
+            "currency": status.currency
+        }
+    except Exception as e:
+        logger.error(f"Payment status check error: {e}")
+        raise HTTPException(status_code=500, detail="Failed to check payment status")
+
+@api_router.post("/webhook/stripe")
+async def stripe_webhook(request: Request):
+    """Handle Stripe webhooks"""
+    try:
+        body = await request.body()
+        signature = request.headers.get("Stripe-Signature")
+        
+        if not STRIPE_API_KEY:
+            return {"received": True}
+        
+        stripe_checkout = StripeCheckout(api_key=STRIPE_API_KEY, webhook_url="")
+        webhook_response = await stripe_checkout.handle_webhook(body, signature)
+        
+        if webhook_response.payment_status == "paid":
+            # Find and update transaction
+            session_id = webhook_response.session_id
+            transaction = await db.payment_transactions.find_one(
+                {"session_id": session_id},
+                {"_id": 0}
+            )
+            
+            if transaction and not transaction.get("activated"):
+                user_id = transaction.get("user_id")
+                package_id = transaction.get("package_id", "monthly")
+                duration_days = PREMIUM_PACKAGES.get(package_id, {}).get("duration_days", 30)
+                expires_at = datetime.now(timezone.utc) + timedelta(days=duration_days)
+                
+                await db.users.update_one(
+                    {"user_id": user_id},
+                    {"$set": {
+                        "is_premium": True,
+                        "premium_expires_at": expires_at.isoformat()
+                    }}
+                )
+                
+                await db.payment_transactions.update_one(
+                    {"session_id": session_id},
+                    {"$set": {
+                        "payment_status": "paid",
+                        "activated": True,
+                        "updated_at": datetime.now(timezone.utc).isoformat()
+                    }}
+                )
+                
+                logger.info(f"Webhook: Premium activated for user {user_id}")
+        
+        return {"received": True}
+    except Exception as e:
+        logger.error(f"Webhook error: {e}")
+        return {"received": True}
 
 @api_router.get("/subscription/status")
 async def get_subscription_status(user: User = Depends(get_current_user)):
@@ -369,7 +561,7 @@ async def get_subscription_status(user: User = Depends(get_current_user)):
         "message_limit": FREE_MESSAGE_LIMIT if not user.is_premium else None,
         "messages_remaining": max(0, FREE_MESSAGE_LIMIT - user.message_count) if not user.is_premium else None,
         "premium_expires_at": user.premium_expires_at.isoformat() if user.premium_expires_at else None,
-        "premium_price": PREMIUM_PRICE
+        "packages": PREMIUM_PACKAGES
     }
 
 # =============== Conversation Routes ===============
@@ -426,7 +618,6 @@ async def delete_conversation(conversation_id: str, user: User = Depends(get_cur
 
 @api_router.post("/generate-message", response_model=GeneratedMessage)
 async def generate_message(data: GenerateMessageRequest, user: User = Depends(get_current_user)):
-    # Check message limit for free users
     await check_message_limit(user)
     
     conversation_id = data.conversation_id
@@ -467,17 +658,12 @@ async def generate_message(data: GenerateMessageRequest, user: User = Depends(ge
         
         system_prompt = """You are an expert multilingual business communication assistant specializing in WeChat messaging for international trade and negotiations. 
 
-Your task is to generate TWO versions of a message based on the user's intent:
-
-1. NATURAL VERSION: A clear, friendly, and conversational message that sounds human and approachable.
-
-2. PROFESSIONAL VERSION: A formal, business-appropriate message that maintains professionalism while being persuasive.
+Generate TWO versions of a message:
+1. NATURAL VERSION: Friendly and conversational
+2. PROFESSIONAL VERSION: Formal and business-appropriate
 
 Respond in JSON format:
-{
-  "natural": "your natural message here",
-  "professional": "your professional message here"
-}"""
+{"natural": "message here", "professional": "message here"}"""
 
         chat = LlmChat(
             api_key=api_key,
@@ -486,15 +672,10 @@ Respond in JSON format:
         ).with_model("openai", "gpt-5.2")
         
         prompt = f"""Generate two versions of a WeChat message.
-
 Recipient: {data.target_username}
-Message Intent: {data.message_intent}
+Intent: {data.message_intent}
+Respond in JSON format."""
 
-Please provide both natural and professional versions in JSON format."""
-
-        if data.image_base64:
-            prompt += "\n\nNote: User has attached an image of a product they're discussing."
-        
         user_message = UserMessage(text=prompt)
         response = await chat.send_message(user_message)
         
@@ -515,7 +696,7 @@ Please provide both natural and professional versions in JSON format."""
     except Exception as e:
         logger.error(f"AI generation error: {e}")
         natural_version = f"Hi {data.target_username}, {data.message_intent}"
-        professional_version = f"Dear {data.target_username}, I hope this message finds you well. {data.message_intent} I look forward to your response."
+        professional_version = f"Dear {data.target_username}, {data.message_intent}"
     
     ai_msg = Message(
         conversation_id=conversation_id,
@@ -529,7 +710,6 @@ Please provide both natural and professional versions in JSON format."""
     ai_msg_dict["created_at"] = ai_msg_dict["created_at"].isoformat()
     await db.messages.insert_one(ai_msg_dict)
     
-    # Increment message count for free users
     await db.users.update_one(
         {"user_id": user.user_id},
         {"$inc": {"message_count": 1}}
@@ -556,19 +736,14 @@ async def select_version(data: SelectVersionRequest, user: User = Depends(get_cu
 
 @api_router.post("/products/search")
 async def search_products(data: ProductSearchRequest, user: User = Depends(get_current_user)):
-    """Search for products and find manufacturers - Premium feature"""
     if not user.is_premium:
-        raise HTTPException(
-            status_code=403, 
-            detail="Product search is a Premium feature. Upgrade to access."
-        )
+        raise HTTPException(status_code=403, detail="Premium feature")
     
-    # SIMULATED product search - In production, integrate with Alibaba/Made-in-China API
     mock_products = [
         {
             "product_id": f"prod_{uuid.uuid4().hex[:8]}",
             "name": f"{data.query} - High Quality",
-            "description": f"Professional grade {data.query} for business use",
+            "description": f"Professional grade {data.query}",
             "category": data.category or "General",
             "image_url": "https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=400",
             "manufacturers": [
@@ -578,107 +753,35 @@ async def search_products(data: ProductSearchRequest, user: User = Depends(get_c
                     "location": "Shenzhen, China",
                     "rating": 4.8,
                     "verified": True
-                },
-                {
-                    "company_name": "Guangzhou Supply Chain",
-                    "wechat_id": "gz_supply_2024",
-                    "location": "Guangzhou, China",
-                    "rating": 4.5,
-                    "verified": True
                 }
             ],
             "min_order": 100,
             "price_range": "$5-15 per unit"
-        },
-        {
-            "product_id": f"prod_{uuid.uuid4().hex[:8]}",
-            "name": f"{data.query} - Economy Version",
-            "description": f"Cost-effective {data.query} solution",
-            "category": data.category or "General",
-            "image_url": "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=400",
-            "manufacturers": [
-                {
-                    "company_name": "Yiwu Trading Corp",
-                    "wechat_id": "yiwu_trade_co",
-                    "location": "Yiwu, China",
-                    "rating": 4.2,
-                    "verified": True
-                }
-            ],
-            "min_order": 500,
-            "price_range": "$1-5 per unit"
         }
     ]
     
-    return {
-        "query": data.query,
-        "results": mock_products,
-        "total": len(mock_products)
-    }
+    return {"query": data.query, "results": mock_products, "total": len(mock_products)}
 
 @api_router.get("/products/categories")
 async def get_product_categories(user: User = Depends(get_current_user)):
-    """Get product categories"""
     categories = [
         {"id": "electronics", "name": "Electronics", "icon": "cpu"},
-        {"id": "clothing", "name": "Clothing & Apparel", "icon": "shirt"},
+        {"id": "clothing", "name": "Clothing", "icon": "shirt"},
         {"id": "home", "name": "Home & Garden", "icon": "home"},
-        {"id": "beauty", "name": "Beauty & Health", "icon": "heart"},
-        {"id": "toys", "name": "Toys & Games", "icon": "gamepad"},
-        {"id": "sports", "name": "Sports & Outdoors", "icon": "trophy"},
-        {"id": "auto", "name": "Auto Parts", "icon": "car"},
-        {"id": "industrial", "name": "Industrial Equipment", "icon": "factory"}
+        {"id": "beauty", "name": "Beauty", "icon": "heart"}
     ]
     return categories
 
-# =============== Image Upload (Premium Feature) ===============
-
-@api_router.post("/upload/image")
-async def upload_image(file: UploadFile = File(...), user: User = Depends(get_current_user)):
-    """Upload image for product analysis - Premium feature"""
-    if not user.is_premium:
-        raise HTTPException(
-            status_code=403, 
-            detail="Image upload is a Premium feature. Upgrade to access."
-        )
-    
-    contents = await file.read()
-    base64_image = base64.b64encode(contents).decode('utf-8')
-    
-    # Store image reference
-    image_record = {
-        "image_id": f"img_{uuid.uuid4().hex[:12]}",
-        "user_id": user.user_id,
-        "filename": file.filename,
-        "content_type": file.content_type,
-        "size": len(contents),
-        "base64_preview": base64_image[:100],
-        "created_at": datetime.now(timezone.utc).isoformat()
-    }
-    await db.images.insert_one(image_record)
-    
-    return {
-        "image_id": image_record["image_id"],
-        "filename": file.filename,
-        "base64": base64_image
-    }
-
-# =============== WeChat Simulation Routes ===============
+# =============== WeChat Simulation ===============
 
 @api_router.post("/wechat/send")
 async def send_to_wechat(data: SendToWeChatRequest, user: User = Depends(get_current_user)):
-    message = await db.messages.find_one(
-        {"message_id": data.message_id},
-        {"_id": 0}
-    )
-    
+    message = await db.messages.find_one({"message_id": data.message_id}, {"_id": 0})
     if not message:
         raise HTTPException(status_code=404, detail="Message not found")
     
     selected = message.get("selected_version", "natural")
     content = message.get("natural_version") if selected == "natural" else message.get("professional_version")
-    
-    logger.info(f"[WeChat Simulation] Sending to {data.target_username}: {content[:50]}...")
     
     await db.messages.update_one(
         {"message_id": data.message_id},
@@ -696,28 +799,15 @@ async def send_to_wechat(data: SendToWeChatRequest, user: User = Depends(get_cur
     }
     await db.sent_messages.insert_one(sent_record)
     
-    return {
-        "success": True,
-        "message": "Message sent to WeChat (simulated)",
-        "sent_id": sent_record["sent_id"],
-        "target": data.target_username
-    }
-
-@api_router.get("/wechat/sent-history")
-async def get_sent_history(user: User = Depends(get_current_user)):
-    history = await db.sent_messages.find(
-        {"user_id": user.user_id},
-        {"_id": 0}
-    ).sort("sent_at", -1).to_list(100)
-    return history
+    return {"success": True, "message": "Sent to WeChat (simulated)"}
 
 # =============== Root Route ===============
 
 @api_router.get("/")
 async def root():
-    return {"message": "WeChat AI Negotiator API", "version": "2.0.0"}
+    return {"message": "MessageCraft API", "version": "2.0.0"}
 
-# Include the router in the main app
+# Include router
 app.include_router(api_router)
 
 app.add_middleware(
