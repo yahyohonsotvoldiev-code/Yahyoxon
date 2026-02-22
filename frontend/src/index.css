@@ -120,6 +120,26 @@ body {
   color: #F9FAFB;
 }
 
+/* Safe area for mobile */
+.safe-area-top {
+  padding-top: env(safe-area-inset-top, 0);
+}
+
+.safe-area-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0);
+}
+
+/* App-like touch behavior */
+* {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+/* Prevent pull-to-refresh */
+body {
+  overscroll-behavior: none;
+}
+
 /* Animations */
 @keyframes fadeIn {
   from { opacity: 0; }
