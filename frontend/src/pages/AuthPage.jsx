@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { MessageSquare, ArrowLeft } from "lucide-react";
 import { Button } from "../components/ui/button";
@@ -7,8 +7,15 @@ import { API, useAuth } from "../App";
 
 const AuthPage = () => {
   const navigate = useNavigate();
-  const { setUser } = useAuth();
+  const { login, user } = useAuth();
   const [loading, setLoading] = useState(null);
+
+  // Redirect if already logged in
+  useEffect(() => {
+    if (user) {
+      navigate('/dashboard', { replace: true });
+    }
+  }, [user, navigate]);
 
   const handleGoogleLogin = () => {
     // REMINDER: DO NOT HARDCODE THE URL, OR ADD ANY FALLBACKS OR REDIRECT URLS, THIS BREAKS THE AUTH
@@ -26,9 +33,12 @@ const AuthPage = () => {
       
       if (response.ok) {
         const userData = await response.json();
-        setUser(userData);
+        login(userData);
         toast.success(`Logged in as ${provider} user (demo mode)`);
-        navigate('/dashboard', { replace: true });
+        // Small delay to ensure state updates
+        setTimeout(() => {
+          navigate('/dashboard', { replace: true });
+        }, 100);
       } else {
         toast.error("Login failed");
       }
